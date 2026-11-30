@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ShieldCheck,
@@ -13,13 +13,19 @@ import {
 } from 'lucide-react';
 import { LegalRoutePath } from '../utils/seo';
 import { playCyberClick } from '../utils/sound';
+import {
+  ANALYTICS_CONSENT_EVENT,
+  AnalyticsConsentStatus,
+  getAnalyticsConsent,
+  setAnalyticsConsent,
+} from '../utils/analytics';
 
 interface LegalPagesProps {
   route: LegalRoutePath;
   onNavigate: (path: string, hash?: string) => void;
 }
 
-const LAST_UPDATED_LABEL = 'November 20, 2026';
+const LAST_UPDATED_LABEL = 'November 30, 2026';
 
 const POLICY_NAV_ITEMS: Array<{ path: LegalRoutePath; label: string }> = [
   { path: '/about-us', label: 'About Us' },
@@ -30,6 +36,17 @@ const POLICY_NAV_ITEMS: Array<{ path: LegalRoutePath; label: string }> = [
 ];
 
 export const LegalPages: React.FC<LegalPagesProps> = ({ route, onNavigate }) => {
+  const [mounted, setMounted] = useState(false);
+  const [consentStatus, setConsentStatus] = useState<AnalyticsConsentStatus>('unset');
+
+  useEffect(() => {
+    setMounted(true);
+    setConsentStatus(getAnalyticsConsent());
+    const sync = () => setConsentStatus(getAnalyticsConsent());
+    window.addEventListener(ANALYTICS_CONSENT_EVENT, sync);
+    return () => window.removeEventListener(ANALYTICS_CONSENT_EVENT, sync);
+  }, []);
+
   const handleLinkClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
     path: string,
@@ -165,7 +182,14 @@ export const LegalPages: React.FC<LegalPagesProps> = ({ route, onNavigate }) => 
             4. Analytics, Hosting Infrastructure &amp; External Font Delivery
           </h2>
           <p>
-            Based on the current SensiVerse application codebase, <strong className="text-white">no first-party behavioral analytics SDK or Google Analytics (<code className="font-mono-code">gtag.js</code>) tracking script is integrated</strong>.
+            SensiVerse integrates consent-gated <strong className="text-white">Google Analytics 4 (<code className="font-mono-code">G-G5KYLBJQ1M</code>)</strong> solely to measure aggregate route views across our pages. The <code className="font-mono-code text-zinc-200">gtag.js</code> script loads only after you explicitly accept analytics consent (stored locally in <code className="font-mono-code text-[#00FF66]">sensiverse_analytics_consent_v1</code>). If you decline or have not yet consented, no Google Analytics script or analytics cookies are loaded, and you can change your preference anytime in our{' '}
+            <a
+              href="/cookie-policy"
+              onClick={(e) => handleLinkClick(e, '/cookie-policy')}
+              className="text-[#00FF66] hover:underline"
+            >
+              Cookie Policy
+            </a>. SensiVerse uses no custom first-party login or tracking cookies.
           </p>
           <p>
             When you load pages or static assets from our hosting provider (Vercel) or load display fonts from Google Fonts (<code className="text-zinc-200 font-mono-code">fonts.googleapis.com</code> and <code className="text-zinc-200 font-mono-code">fonts.gstatic.com</code>), standard network request metadata (such as IP address, browser user-agent, timestamp, and requested path) is processed by those infrastructure providers solely to deliver the webpage and typography securely and reliably.
@@ -583,15 +607,71 @@ export const LegalPages: React.FC<LegalPagesProps> = ({ route, onNavigate }) => 
           </h2>
           <ul className="list-disc pl-5 space-y-2 text-zinc-300">
             <li>
-              <strong className="text-white">Essential Functional Storage (<code className="font-mono-code text-[#00FF66]">localStorage</code>):</strong> SensiVerse uses two client-side storage keys—<code className="font-mono-code text-zinc-200">sensiverse_saved_presets_v1</code> (for saving and restoring presets in <em>My Previous Sensi</em>) and <code className="font-mono-code text-zinc-200">sensiverse_gen_history_v1</code> (for avoiding duplicate sensitivity outputs across repeated generations on a device). Sound toggle state stays strictly in temporary memory for your open tab.
+              <strong className="text-white">Essential Functional Storage (<code className="font-mono-code text-[#00FF66]">localStorage</code>):</strong> SensiVerse uses three client-side storage keys—<code className="font-mono-code text-zinc-200">sensiverse_saved_presets_v1</code> (for saving and restoring presets in <em>My Previous Sensi</em>), <code className="font-mono-code text-zinc-200">sensiverse_gen_history_v1</code> (for avoiding duplicate sensitivity outputs across repeated generations on a device), and <code className="font-mono-code text-zinc-200">sensiverse_analytics_consent_v1</code> (to remember your Google Analytics consent choice). Sound toggle state stays strictly in temporary memory for your open tab.
             </li>
             <li>
-              <strong className="text-white">First-Party Tracking &amp; Analytics Cookies:</strong> None. SensiVerse currently sets no first-party login cookies, tracking cookies, or Google Analytics cookies.
+              <strong className="text-white">Consent-Gated Google Analytics 4 (<code className="font-mono-code text-zinc-200">G-G5KYLBJQ1M</code>):</strong> When you accept analytics consent, Google Analytics 4 may set measurement cookies such as <code className="font-mono-code text-zinc-200">_ga</code> and <code className="font-mono-code text-zinc-200">_ga_*</code> to measure aggregate page views across routes. If you decline, <code className="font-mono-code text-zinc-200">gtag.js</code> is not loaded and no analytics cookies are written. SensiVerse sets no custom first-party login or tracking cookies.
             </li>
             <li>
               <strong className="text-white">Google Fonts CDN:</strong> Page stylesheets load typography from <code className="font-mono-code text-zinc-200">fonts.googleapis.com</code> and <code className="font-mono-code text-zinc-200">fonts.gstatic.com</code>; Google Fonts serves CSS and font files without setting advertising cookies.
             </li>
           </ul>
+        </section>
+
+        <section id="analytics-preferences" className="p-4 sm:p-5 rounded-xl bg-[#00FF66]/5 border border-[#00FF66]/30 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold font-cyber text-white">
+                Manage Analytics Consent Preference
+              </h2>
+              <p className="text-xs text-zinc-300 mt-0.5">
+                Current status:{' '}
+                <strong className="text-[#00FF66] font-mono-code uppercase">
+                  {mounted
+                    ? consentStatus === 'granted'
+                      ? 'Accepted (GA4 Active)'
+                      : consentStatus === 'denied'
+                        ? 'Declined (GA4 Disabled)'
+                        : 'Not Set'
+                    : 'Configurable in Browser'}
+                </strong>
+              </p>
+            </div>
+            {mounted && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playCyberClick('click');
+                    setAnalyticsConsent('denied');
+                    setConsentStatus('denied');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-mono-code border transition-colors cursor-pointer ${
+                    consentStatus === 'denied'
+                      ? 'bg-zinc-800 text-white border-zinc-500 font-bold'
+                      : 'bg-black/60 text-zinc-300 border-zinc-800 hover:border-zinc-600'
+                  }`}
+                >
+                  Decline Analytics
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playCyberClick('click');
+                    setAnalyticsConsent('granted');
+                    setConsentStatus('granted');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-cyber font-bold transition-colors cursor-pointer ${
+                    consentStatus === 'granted'
+                      ? 'bg-[#00FF66] text-black'
+                      : 'bg-[#00FF66]/15 text-[#00FF66] border border-[#00FF66]/40 hover:bg-[#00FF66] hover:text-black'
+                  }`}
+                >
+                  Accept Analytics
+                </button>
+              </div>
+            )}
+          </div>
         </section>
 
         <section className="p-4 sm:p-5 rounded-xl bg-black/50 border border-zinc-800/90 space-y-2.5">

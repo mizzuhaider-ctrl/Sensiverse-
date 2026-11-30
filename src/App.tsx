@@ -46,10 +46,18 @@ import {
   syncDocumentCanonical, 
   normalizeRoutePath, 
   parseAppRoute, 
+  getRouteSeoMetadata,
   AppRoutePath, 
   LegalRoutePath,
   LEGAL_ROUTES_SEO
 } from './utils/seo';
+import {
+  ANALYTICS_CONSENT_EVENT,
+  AnalyticsConsentStatus,
+  getAnalyticsConsent,
+  scheduleNonBlockingAnalytics,
+  trackPageView,
+} from './utils/analytics';
 
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
@@ -67,6 +75,7 @@ import { SEOGuideSection } from './components/SEOGuideSection';
 import { AdSenseUnit } from './components/AdSenseUnit';
 import { Footer } from './components/Footer';
 import { LegalPages } from './components/LegalPages';
+import { AnalyticsConsentBanner } from './components/AnalyticsConsentBanner';
 import type { Phase9ApprovedBrazilianProfile } from './data/brazilSensiProfiles';
 import type { ApprovedIndonesianProfile } from './data/indonesiaSensiProfiles';
 
@@ -143,6 +152,7 @@ export default function App() {
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
   const [savedPresets, setSavedPresets] = useState<SavedPreset[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [analyticsConsent, setAnalyticsConsent] = useState<AnalyticsConsentStatus>('unset');
 
   // Apply optional Brazilian profile (stores snapshot for Revert to Previous Sensi)
   const handleApplyBrazilianProfile = (profile: Phase9ApprovedBrazilianProfile) => {
@@ -290,11 +300,28 @@ export default function App() {
     };
     window.addEventListener('popstate', handlePopState);
 
+    setAnalyticsConsent(getAnalyticsConsent());
+    const handleConsentEvent = () => {
+      setAnalyticsConsent(getAnalyticsConsent());
+    };
+    window.addEventListener(ANALYTICS_CONSENT_EVENT, handleConsentEvent);
+
     return () => {
       cancelled = true;
       window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener(ANALYTICS_CONSENT_EVENT, handleConsentEvent);
     };
   }, []);
+
+  // Track GA4 page_view across all 83 routes (initial load + client-side navigation) when consented
+  useEffect(() => {
+    if (analyticsConsent !== 'granted') return;
+    const cancelSchedule = scheduleNonBlockingAnalytics(() => {
+      const fallbackTitle = getRouteSeoMetadata(currentRoute).title;
+      trackPageView(currentRoute, document.title || fallbackTitle);
+    });
+    return cancelSchedule;
+  }, [currentRoute, analyticsConsent]);
 
   const handleLaunchPhoneInGenerator = (phone: PhoneModel, targetGame: GameId = selectedGame) => {
     const validFps = getValidFpsForDevice(phone, targetGame, selectedFps);
@@ -1339,6 +1366,12 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {/* Client-Only Analytics Consent Banner */}
+      <AnalyticsConsentBanner
+        onConsentChange={setAnalyticsConsent}
+        onNavigate={navigateTo}
+      />
 
       {/* Footer */}
       <Footer onNavigate={navigateTo} />

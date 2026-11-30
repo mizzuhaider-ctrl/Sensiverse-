@@ -4441,9 +4441,10 @@ assert(
   legalPagesCode.includes('https://adssettings.google.com/') &&
   legalPagesCode.includes('https://policies.google.com/technologies/partner-sites') &&
   legalPagesCode.includes('non-personalized ads') &&
-  legalPagesCode.includes('no first-party behavioral analytics SDK') &&
+  legalPagesCode.includes('G-G5KYLBJQ1M') &&
+  legalPagesCode.includes('sensiverse_analytics_consent_v1') &&
   legalPagesCode.includes('href="mailto:mizzuhaider@gmail.com"'),
-  'LegalPages accurately documents verified localStorage keys, AdSense cookie/opt-out policies, honest analytics status, and official contact email'
+  'LegalPages accurately documents verified localStorage keys, AdSense cookie/opt-out policies, consent-gated GA4 status, and official contact email'
 );
 
 assert(
@@ -5297,6 +5298,161 @@ if (fs.existsSync(distHtmlPath)) {
   assert(
     phoneWeaponComparisonPass === 50,
     `All 50 prerendered phone pages include updated HUD Layout & Weapon-Class Sensitivity Comparison headings (${phoneWeaponComparisonPass}/50)`
+  );
+}
+
+console.log('\n[TEST GROUP 59] Google Analytics 4 (G-G5KYLBJQ1M): Consent Gating, Single Script Load & 83-Route SPA Tracking');
+
+import {
+  GA4_MEASUREMENT_ID,
+  ANALYTICS_CONSENT_STORAGE_KEY,
+  ensureGtagLoaded,
+  trackPageView,
+  setAnalyticsConsent,
+  getAnalyticsConsent,
+} from '../src/utils/analytics';
+
+assert(GA4_MEASUREMENT_ID === 'G-G5KYLBJQ1M', 'GA4 Measurement ID matches G-G5KYLBJQ1M');
+
+// Verify source-level safeguards: single script injection guard, send_page_view disabled to avoid double counts, AdSense untouched
+const analyticsTsCode = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/analytics.ts'), 'utf-8');
+const consentBannerCode = fs.readFileSync(path.resolve(process.cwd(), 'src/components/AnalyticsConsentBanner.tsx'), 'utf-8');
+assert(
+  analyticsTsCode.includes('hasInjectedGtagScript') &&
+  analyticsTsCode.includes('isGtagScriptPresent()') &&
+  analyticsTsCode.includes('send_page_view: false') &&
+  analyticsTsCode.includes('ga-disable-') &&
+  !analyticsTsCode.includes('ad_storage') &&
+  !seoHtmlContent.includes('googletagmanager.com/gtag/js') &&
+  seoHtmlContent.includes('ca-pub-7778237012266559'),
+  'GA4 loads strictly client-side post-consent, injects gtag.js at most once, disables duplicate auto page_view, and leaves AdSense & static HTML untouched'
+);
+
+assert(
+  appRouterCode.includes('trackPageView(currentRoute') &&
+  appRouterCode.includes('<AnalyticsConsentBanner') &&
+  consentBannerCode.includes('setMounted(true)') &&
+  consentBannerCode.includes("status !== 'unset'"),
+  'App.tsx tracks route transitions via currentRoute and renders client-only AnalyticsConsentBanner'
+);
+
+// Runtime simulation across all 83 routes with mocked browser window/document/localStorage
+{
+  const prevWindow = (globalThis as any).window;
+  const prevDocument = (globalThis as any).document;
+  const mockStorage: Record<string, string> = {};
+  const appendedScripts: Array<{ src: string; attrs: Record<string, string> }> = [];
+
+  const mockWindow: any = {
+    location: { href: 'https://sensiverse.vercel.app/', pathname: '/' },
+    localStorage: {
+      getItem: (k: string) => (Object.prototype.hasOwnProperty.call(mockStorage, k) ? mockStorage[k] : null),
+      setItem: (k: string, v: string) => {
+        mockStorage[k] = String(v);
+      },
+    },
+    dispatchEvent: () => true,
+  };
+  const mockDocument: any = {
+    title: 'SensiVerse',
+    head: {
+      appendChild: (el: any) => {
+        appendedScripts.push(el);
+      },
+    },
+    createElement: () => {
+      const attrs: Record<string, string> = {};
+      return {
+        src: '',
+        async: false,
+        attrs,
+        setAttribute: (k: string, v: string) => {
+          attrs[k] = v;
+        },
+      };
+    },
+    querySelector: (selector: string) => {
+      if (selector.includes('googletagmanager.com') || selector.includes(GA4_MEASUREMENT_ID)) {
+        return appendedScripts.find((s) => s.src.includes(GA4_MEASUREMENT_ID) || s.attrs['data-ga4-id'] === GA4_MEASUREMENT_ID) || null;
+      }
+      return null;
+    },
+  };
+
+  (globalThis as any).window = mockWindow;
+  (globalThis as any).document = mockDocument;
+
+  try {
+    // 1. Before consent: must NOT inject script or track
+    assert(
+      getAnalyticsConsent() === 'unset' &&
+      ensureGtagLoaded() === false &&
+      trackPageView('/', 'Home') === false &&
+      appendedScripts.length === 0,
+      'Before consent, gtag.js is never injected and zero page_view events are sent'
+    );
+
+    // 2. Denied consent: must remain blocked
+    setAnalyticsConsent('denied');
+    assert(
+      mockStorage[ANALYTICS_CONSENT_STORAGE_KEY] === 'denied' &&
+      mockWindow[`ga-disable-${GA4_MEASUREMENT_ID}`] === true &&
+      ensureGtagLoaded() === false &&
+      trackPageView('/phones', 'Phones') === false &&
+      appendedScripts.length === 0,
+      'When user declines analytics, ga-disable flag is set and zero tracking runs'
+    );
+
+    // 3. Granted consent: script injects ONCE and tracks all 83 routes without duplicates
+    setAnalyticsConsent('granted');
+    assert(ensureGtagLoaded() === true && ensureGtagLoaded() === true, 'ensureGtagLoaded is idempotent once consented');
+    assert(appendedScripts.length === 1, `gtag.js script is injected exactly once (Got: ${appendedScripts.length})`);
+
+    const all83Routes = [
+      '/',
+      ...INDEXABLE_LEGAL_PATHS,
+      '/phones',
+      ...BRAND_SLUG_ENTRIES.map((b) => b.path),
+      ...TOP_50_PHONE_ROUTES.map((p) => p.path),
+    ];
+    assert(all83Routes.length === 83, `Test covers all 83 indexable routes (Got: ${all83Routes.length})`);
+
+    let trackedCount = 0;
+    for (const r of all83Routes) {
+      mockWindow.location.pathname = r;
+      mockWindow.location.href = `https://sensiverse.vercel.app${r}`;
+      if (trackPageView(r, `Title for ${r}`)) {
+        trackedCount++;
+      }
+    }
+    const duplicateSuppressed = trackPageView('/phones/cmf/cmf-phone-2', 'Dup Check') === false;
+    assert(
+      trackedCount === 83 && duplicateSuppressed && appendedScripts.length === 1,
+      `All ${trackedCount}/83 routes fire GA4 page_view with single script tag and duplicate consecutive path suppression`
+    );
+
+    const dataLayerArgs = (mockWindow.dataLayer || []).map((entry: any) => Array.from(entry));
+    const pageViewCalls = dataLayerArgs.filter((args: any[]) => args[0] === 'event' && args[1] === 'page_view');
+    const configCalls = dataLayerArgs.filter((args: any[]) => args[0] === 'config');
+    assert(
+      configCalls.length === 1 &&
+      configCalls[0][1] === 'G-G5KYLBJQ1M' &&
+      pageViewCalls.length === 83,
+      `dataLayer records exactly 1 gtag config call and 83 page_view calls (Got config=${configCalls.length}, page_view=${pageViewCalls.length})`
+    );
+  } finally {
+    (globalThis as any).window = prevWindow;
+    (globalThis as any).document = prevDocument;
+  }
+}
+
+// Verify SSR HTML remains free of client-only consent banner & GA script
+if (fs.existsSync(distHtmlPath)) {
+  const distHome59 = fs.readFileSync(distHtmlPath, 'utf-8');
+  assert(
+    !distHome59.includes('data-testid="analytics-consent-banner"') &&
+    !distHome59.includes('googletagmanager.com/gtag/js'),
+    'Prerendered dist/index.html stays clean of client-only consent banner and blocking GA script'
   );
 }
 
