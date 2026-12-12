@@ -7,6 +7,13 @@ import {
   slugifySegment,
   TopPhoneRouteEntry,
 } from './slugs';
+import {
+  BLOG_ARTICLES,
+  BLOG_HUB_PATH,
+  findBlogArticleByPath,
+  findSeoGuideByPath,
+  SEO_GUIDE_PAGES,
+} from '../data/seoContent';
 
 export const PRODUCTION_CANONICAL_ORIGIN = 'https://sensiverse.vercel.app';
 export const PRODUCTION_CANONICAL_HOME = `${PRODUCTION_CANONICAL_ORIGIN}/`;
@@ -18,7 +25,16 @@ export type LegalRoutePath =
   | '/contact-us'
   | '/cookie-policy';
 
-export type AppRoutePath = '/' | LegalRoutePath | '/phones' | `/phones/${string}`;
+export type GuideRoutePath = (typeof SEO_GUIDE_PAGES)[number]['path'];
+export type BlogRoutePath = typeof BLOG_HUB_PATH | (typeof BLOG_ARTICLES)[number]['path'];
+
+export type AppRoutePath =
+  | '/'
+  | LegalRoutePath
+  | '/phones'
+  | `/phones/${string}`
+  | GuideRoutePath
+  | BlogRoutePath;
 
 export type ParsedAppRoute =
   | { type: 'home'; path: '/' }
@@ -33,7 +49,11 @@ export type ParsedAppRoute =
       modelSlug: string;
       topEntry: TopPhoneRouteEntry | null;
       isIndexablePhone: boolean;
-    };
+    }
+  | { type: 'guide'; path: string; slug: string }
+  | { type: 'blog_hub'; path: '/blog' }
+  | { type: 'blog_article'; path: string; slug: string }
+  | { type: 'not_found'; path: string };
 
 export interface RouteSeoMetadata {
   path: string;
@@ -114,6 +134,22 @@ export const INDEXABLE_LEGAL_PATHS: LegalRoutePath[] = [
   '/contact-us',
   '/cookie-policy',
 ];
+
+export const BLOG_HUB_SEO_METADATA: RouteSeoMetadata = {
+  path: '/blog',
+  canonicalUrl: `${PRODUCTION_CANONICAL_ORIGIN}/blog`,
+  title: 'Free Fire Sensitivity & Headshot Blog | SensiVerse',
+  description:
+    'Read fair-play Free Fire sensitivity guides, drag headshot tutorials, device-specific settings, update explanations & DPI education.',
+};
+
+export const NOT_FOUND_SEO_METADATA: RouteSeoMetadata = {
+  path: '/404',
+  canonicalUrl: PRODUCTION_CANONICAL_HOME,
+  title: 'Page Not Found (404) | SensiVerse',
+  description:
+    'The requested SensiVerse page could not be found. Return to the Free Fire sensitivity calculator, phone directory, guides, or blog.',
+};
 
 export const DEFAULT_INDEX_ROBOTS =
   'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
@@ -263,6 +299,20 @@ export function parseAppRoute(pathname: string = '/'): ParsedAppRoute {
     return { type: 'legal', path: lower as LegalRoutePath };
   }
 
+  const matchedGuide = findSeoGuideByPath(lower);
+  if (matchedGuide) {
+    return { type: 'guide', path: matchedGuide.path, slug: matchedGuide.slug };
+  }
+
+  if (lower === BLOG_HUB_PATH) {
+    return { type: 'blog_hub', path: '/blog' };
+  }
+
+  const matchedArticle = findBlogArticleByPath(lower);
+  if (matchedArticle) {
+    return { type: 'blog_article', path: matchedArticle.path, slug: matchedArticle.slug };
+  }
+
   if (lower === '/phones') {
     return { type: 'phones_hub', path: '/phones' };
   }
@@ -305,14 +355,20 @@ export function parseAppRoute(pathname: string = '/'): ParsedAppRoute {
 /**
  * Checks whether a pathname corresponds to an explicit indexable route:
  * '/', '/index.html', the 5 legal routes, '/phones', the 26 brand routes,
- * or the 50 indexable popular phone routes.
+ * the 50 indexable popular phone routes, 8 SEO guide pages, '/blog', or 5 blog articles.
  */
 export function isKnownAppRoute(pathname: string = '/'): boolean {
   const lower = cleanPathname(pathname);
   if (lower === '/' || lower === '/index.html') {
     return true;
   }
-  if (lower in LEGAL_ROUTES_SEO || lower === '/phones') {
+  if (
+    lower in LEGAL_ROUTES_SEO ||
+    lower === '/phones' ||
+    lower === BLOG_HUB_PATH ||
+    Boolean(findSeoGuideByPath(lower)) ||
+    Boolean(findBlogArticleByPath(lower))
+  ) {
     return true;
   }
   if (lower.startsWith('/phones/')) {
@@ -333,7 +389,7 @@ export function isKnownAppRoute(pathname: string = '/'): boolean {
  */
 export function normalizeRoutePath(pathname: string = '/'): AppRoutePath {
   const parsed = parseAppRoute(pathname);
-  if (parsed.type === 'home') return '/';
+  if (parsed.type === 'home' || parsed.type === 'not_found') return '/';
   return parsed.path as AppRoutePath;
 }
 
@@ -341,6 +397,31 @@ export function getRouteSeoMetadata(pathname: string = '/'): RouteSeoMetadata {
   const parsed = parseAppRoute(pathname);
   if (parsed.type === 'legal') {
     return LEGAL_ROUTES_SEO[parsed.path];
+  }
+  if (parsed.type === 'guide') {
+    const guide = findSeoGuideByPath(parsed.path);
+    if (guide) {
+      return {
+        path: guide.path,
+        canonicalUrl: `${PRODUCTION_CANONICAL_ORIGIN}${guide.path}`,
+        title: guide.title,
+        description: guide.description,
+      };
+    }
+  }
+  if (parsed.type === 'blog_hub') {
+    return BLOG_HUB_SEO_METADATA;
+  }
+  if (parsed.type === 'blog_article') {
+    const article = findBlogArticleByPath(parsed.path);
+    if (article) {
+      return {
+        path: article.path,
+        canonicalUrl: `${PRODUCTION_CANONICAL_ORIGIN}${article.path}`,
+        title: article.title,
+        description: article.description,
+      };
+    }
   }
   if (parsed.type === 'phones_hub') {
     return PHONES_HUB_SEO_METADATA;
@@ -372,6 +453,15 @@ export function resolveCanonicalUrl(pathname: string = '/', _search: string = ''
   const parsed = parseAppRoute(pathname);
   if (parsed.type === 'legal') {
     return LEGAL_ROUTES_SEO[parsed.path].canonicalUrl;
+  }
+  if (parsed.type === 'guide') {
+    return `${PRODUCTION_CANONICAL_ORIGIN}${parsed.path}`;
+  }
+  if (parsed.type === 'blog_hub') {
+    return BLOG_HUB_SEO_METADATA.canonicalUrl;
+  }
+  if (parsed.type === 'blog_article') {
+    return `${PRODUCTION_CANONICAL_ORIGIN}${parsed.path}`;
   }
   if (parsed.type === 'phones_hub') {
     return PHONES_HUB_SEO_METADATA.canonicalUrl;
@@ -412,7 +502,102 @@ export function buildBreadcrumbJsonLd(items: BreadcrumbItem[]): string {
   );
 }
 
+export function buildWebPageJsonLd(opts: {
+  url: string;
+  name: string;
+  description: string;
+  datePublished?: string;
+  dateModified?: string;
+}): string {
+  return JSON.stringify(
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      url: opts.url,
+      name: opts.name,
+      description: opts.description,
+      inLanguage: 'en',
+      isPartOf: {
+        '@type': 'WebSite',
+        '@id': `${PRODUCTION_CANONICAL_HOME}#website`,
+        name: 'SensiVerse',
+        url: PRODUCTION_CANONICAL_HOME,
+      },
+      ...(opts.datePublished ? { datePublished: opts.datePublished } : {}),
+      ...(opts.dateModified ? { dateModified: opts.dateModified } : {}),
+    },
+    null,
+    2
+  );
+}
+
+export function buildArticleJsonLd(opts: {
+  url: string;
+  headline: string;
+  description: string;
+  datePublished: string;
+  dateModified: string;
+  authorName: string;
+}): string {
+  return JSON.stringify(
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      headline: opts.headline,
+      description: opts.description,
+      mainEntityOfPage: {
+        '@type': 'WebPage',
+        '@id': opts.url,
+      },
+      datePublished: opts.datePublished,
+      dateModified: opts.dateModified,
+      inLanguage: 'en',
+      author: {
+        '@type': 'Organization',
+        name: opts.authorName,
+        url: PRODUCTION_CANONICAL_HOME,
+      },
+      publisher: {
+        '@type': 'Organization',
+        name: 'SensiVerse',
+        url: PRODUCTION_CANONICAL_HOME,
+        logo: {
+          '@type': 'ImageObject',
+          url: `${PRODUCTION_CANONICAL_ORIGIN}/favicon-512x512.png`,
+          width: 512,
+          height: 512,
+        },
+      },
+    },
+    null,
+    2
+  );
+}
+
 export function getDefaultBreadcrumbsForRoute(parsed: ParsedAppRoute): BreadcrumbItem[] | null {
+  if (parsed.type === 'guide') {
+    const guide = findSeoGuideByPath(parsed.path);
+    if (!guide) return null;
+    return [
+      { name: 'Home', url: PRODUCTION_CANONICAL_HOME },
+      { name: guide.navLabel, url: `${PRODUCTION_CANONICAL_ORIGIN}${guide.path}` },
+    ];
+  }
+  if (parsed.type === 'blog_hub') {
+    return [
+      { name: 'Home', url: PRODUCTION_CANONICAL_HOME },
+      { name: 'Blog', url: BLOG_HUB_SEO_METADATA.canonicalUrl },
+    ];
+  }
+  if (parsed.type === 'blog_article') {
+    const article = findBlogArticleByPath(parsed.path);
+    if (!article) return null;
+    return [
+      { name: 'Home', url: PRODUCTION_CANONICAL_HOME },
+      { name: 'Blog', url: BLOG_HUB_SEO_METADATA.canonicalUrl },
+      { name: article.h1, url: `${PRODUCTION_CANONICAL_ORIGIN}${article.path}` },
+    ];
+  }
   if (parsed.type === 'phones_hub') {
     return [
       { name: 'Home', url: PRODUCTION_CANONICAL_HOME },
@@ -548,7 +733,10 @@ export function syncDocumentCanonical(
       knownRoute &&
       (parsedRoute.type === 'phones_hub' ||
         parsedRoute.type === 'brand' ||
-        parsedRoute.type === 'phone')
+        parsedRoute.type === 'phone' ||
+        parsedRoute.type === 'guide' ||
+        parsedRoute.type === 'blog_hub' ||
+        parsedRoute.type === 'blog_article')
         ? overrides?.breadcrumbs || getDefaultBreadcrumbsForRoute(parsedRoute)
         : null;
 
@@ -567,6 +755,57 @@ export function syncDocumentCanonical(
       }
     } else if (breadcrumbScript) {
       breadcrumbScript.remove();
+    }
+
+    const pageSchemaScript = document.head.querySelector<HTMLScriptElement>(
+      'script[type="application/ld+json"][data-schema="page"]'
+    );
+    let pageSchemaJson: string | null = null;
+    if (knownRoute && parsedRoute.type === 'guide') {
+      const guide = findSeoGuideByPath(parsedRoute.path);
+      if (guide) {
+        pageSchemaJson = buildWebPageJsonLd({
+          url: canonicalUrl,
+          name: guide.h1,
+          description: guide.description,
+          datePublished: guide.publishedDate,
+          dateModified: guide.updatedDate,
+        });
+      }
+    } else if (knownRoute && parsedRoute.type === 'blog_hub') {
+      pageSchemaJson = buildWebPageJsonLd({
+        url: canonicalUrl,
+        name: BLOG_HUB_SEO_METADATA.title,
+        description: BLOG_HUB_SEO_METADATA.description,
+      });
+    } else if (knownRoute && parsedRoute.type === 'blog_article') {
+      const article = findBlogArticleByPath(parsedRoute.path);
+      if (article) {
+        pageSchemaJson = buildArticleJsonLd({
+          url: canonicalUrl,
+          headline: article.h1,
+          description: article.description,
+          datePublished: article.publishedDate,
+          dateModified: article.updatedDate,
+          authorName: article.author,
+        });
+      }
+    }
+
+    if (pageSchemaJson) {
+      if (pageSchemaScript) {
+        if (pageSchemaScript.textContent !== pageSchemaJson) {
+          pageSchemaScript.textContent = pageSchemaJson;
+        }
+      } else {
+        const el = document.createElement('script');
+        el.type = 'application/ld+json';
+        el.setAttribute('data-schema', 'page');
+        el.textContent = pageSchemaJson;
+        document.head.appendChild(el);
+      }
+    } else if (pageSchemaScript) {
+      pageSchemaScript.remove();
     }
   }
 

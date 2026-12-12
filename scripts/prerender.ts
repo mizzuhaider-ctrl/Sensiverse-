@@ -6,7 +6,11 @@ import App from '../src/App';
 import { Navbar } from '../src/components/Navbar';
 import { LegalPages } from '../src/components/LegalPages';
 import { PhoneCatalogPages } from '../src/components/PhoneCatalogPages';
+import { SeoGuidePages } from '../src/components/SeoGuidePages';
+import { BlogArticlePage, BlogHubPage } from '../src/components/BlogPages';
+import { NotFoundPage } from '../src/components/NotFoundPage';
 import { Footer } from '../src/components/Footer';
+import { BLOG_ARTICLES, SEO_GUIDE_PAGES } from '../src/data/seoContent';
 import {
   ALL_VERIFIED_PHONES,
   getModelsForBrand,
@@ -21,13 +25,18 @@ import {
   TOP_50_PHONE_ROUTES,
 } from '../src/utils/slugs';
 import {
+  BLOG_HUB_SEO_METADATA,
   BreadcrumbItem,
+  buildArticleJsonLd,
   buildBreadcrumbJsonLd,
+  buildWebPageJsonLd,
   getBrandSeoMetadata,
   getPhoneSeoMetadata,
   INDEXABLE_LEGAL_PATHS,
   LEGAL_ROUTES_SEO,
   LegalRoutePath,
+  NOINDEX_FOLLOW_ROBOTS,
+  NOT_FOUND_SEO_METADATA,
   PHONES_HUB_SEO_METADATA,
   PRODUCTION_CANONICAL_HOME,
   PRODUCTION_CANONICAL_ORIGIN,
@@ -89,7 +98,9 @@ function applyMetadataAndBody(
   templateHtml: string,
   meta: RouteSeoMetadata,
   bodyHtml: string,
-  breadcrumbs?: BreadcrumbItem[]
+  breadcrumbs?: BreadcrumbItem[],
+  extraPageJsonLd?: string,
+  robotsOverride?: string
 ): string {
   const escapedTitle = escapeHtml(meta.title);
   const escapedDesc = escapeHtml(meta.description);
@@ -102,6 +113,12 @@ function applyMetadataAndBody(
     /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
     `<meta name="description" content="${escapedDesc}" />`
   );
+  if (robotsOverride) {
+    html = html.replace(
+      /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="robots" content="${escapeHtml(robotsOverride)}" />`
+    );
+  }
   html = html.replace(
     /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
     `<link rel="canonical" href="${canonical}" />`
@@ -132,6 +149,11 @@ function applyMetadataAndBody(
       breadcrumbs
     )}</script>`;
     html = html.replace('</head>', `${breadcrumbTag}\n  </head>`);
+  }
+
+  if (extraPageJsonLd) {
+    const pageTag = `\n    <script type="application/ld+json" data-schema="page">${extraPageJsonLd}</script>`;
+    html = html.replace('</head>', `${pageTag}\n  </head>`);
   }
 
   if (!/<div\s+id="root">\s*<\/div>/i.test(html)) {
@@ -291,6 +313,115 @@ function main() {
     );
   }
   console.log(`Prerendered ${TOP_50_PHONE_ROUTES.length} popular phone pages -> dist/phones/<brand>/<model>.html`);
+
+  // 6. Prerender 8 dedicated Free Fire SEO landing pages
+  for (const guide of SEO_GUIDE_PAGES) {
+    const meta: RouteSeoMetadata = {
+      path: guide.path,
+      canonicalUrl: `${PRODUCTION_CANONICAL_ORIGIN}${guide.path}`,
+      title: guide.title,
+      description: guide.description,
+    };
+    const bodyHtml = wrapWithShell(
+      React.createElement(SeoGuidePages, {
+        guide,
+        onNavigate: () => {},
+      })
+    );
+    const webPageJsonLd = buildWebPageJsonLd({
+      url: meta.canonicalUrl,
+      name: guide.h1,
+      description: guide.description,
+      datePublished: guide.publishedDate,
+      dateModified: guide.updatedDate,
+    });
+    const outHtml = applyMetadataAndBody(
+      templateHtml,
+      meta,
+      bodyHtml,
+      [
+        { name: 'Home', url: PRODUCTION_CANONICAL_HOME },
+        { name: guide.navLabel, url: meta.canonicalUrl },
+      ],
+      webPageJsonLd
+    );
+    writeHtmlFile(path.join(distDir, `${guide.slug}.html`), outHtml);
+  }
+  console.log(`Prerendered ${SEO_GUIDE_PAGES.length} SEO guide pages -> dist/<slug>.html`);
+
+  // 7. Prerender /blog hub page
+  const blogHubBody = wrapWithShell(
+    React.createElement(BlogHubPage, { onNavigate: () => {} })
+  );
+  const blogHubJsonLd = buildWebPageJsonLd({
+    url: BLOG_HUB_SEO_METADATA.canonicalUrl,
+    name: BLOG_HUB_SEO_METADATA.title,
+    description: BLOG_HUB_SEO_METADATA.description,
+  });
+  const blogHubHtml = applyMetadataAndBody(
+    templateHtml,
+    BLOG_HUB_SEO_METADATA,
+    blogHubBody,
+    [
+      { name: 'Home', url: PRODUCTION_CANONICAL_HOME },
+      { name: 'Blog', url: BLOG_HUB_SEO_METADATA.canonicalUrl },
+    ],
+    blogHubJsonLd
+  );
+  writeHtmlFile(path.join(distDir, 'blog.html'), blogHubHtml);
+  console.log(`Prerendered /blog -> dist/blog.html (${(blogHubHtml.length / 1024).toFixed(1)} KiB)`);
+
+  // 8. Prerender 5 editorial blog article pages with Article JSON-LD
+  for (const article of BLOG_ARTICLES) {
+    const meta: RouteSeoMetadata = {
+      path: article.path,
+      canonicalUrl: `${PRODUCTION_CANONICAL_ORIGIN}${article.path}`,
+      title: article.title,
+      description: article.description,
+    };
+    const bodyHtml = wrapWithShell(
+      React.createElement(BlogArticlePage, {
+        article,
+        onNavigate: () => {},
+      })
+    );
+    const articleJsonLd = buildArticleJsonLd({
+      url: meta.canonicalUrl,
+      headline: article.h1,
+      description: article.description,
+      datePublished: article.publishedDate,
+      dateModified: article.updatedDate,
+      authorName: article.author,
+    });
+    const outHtml = applyMetadataAndBody(
+      templateHtml,
+      meta,
+      bodyHtml,
+      [
+        { name: 'Home', url: PRODUCTION_CANONICAL_HOME },
+        { name: 'Blog', url: BLOG_HUB_SEO_METADATA.canonicalUrl },
+        { name: article.h1, url: meta.canonicalUrl },
+      ],
+      articleJsonLd
+    );
+    writeHtmlFile(path.join(distDir, `blog/${article.slug}.html`), outHtml);
+  }
+  console.log(`Prerendered ${BLOG_ARTICLES.length} blog articles -> dist/blog/<slug>.html`);
+
+  // 9. Prerender dist/404.html (noindex, follow)
+  const notFoundBody = wrapWithShell(
+    React.createElement(NotFoundPage, { onNavigate: () => {} })
+  );
+  const notFoundHtml = applyMetadataAndBody(
+    templateHtml,
+    NOT_FOUND_SEO_METADATA,
+    notFoundBody,
+    undefined,
+    undefined,
+    NOINDEX_FOLLOW_ROBOTS
+  );
+  writeHtmlFile(path.join(distDir, '404.html'), notFoundHtml);
+  console.log(`Prerendered /404 -> dist/404.html (${(notFoundHtml.length / 1024).toFixed(1)} KiB)`);
 }
 
 main();

@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowUp, Shield } from 'lucide-react';
 import { playCyberClick } from '../utils/sound';
 import { BRAND_SLUG_ENTRIES, buildPhonesHubPath } from '../utils/slugs';
+import { SEO_GUIDE_PAGES } from '../data/seoContent';
 
 interface FooterProps {
   onNavigate?: (path: string, hash?: string) => void;
@@ -99,6 +100,31 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
         </div>
 
         <nav
+          aria-label="Free Fire SEO Guides and Blog"
+          className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1.5 pb-4 border-b border-zinc-900/80 text-[11px] font-mono-code text-zinc-400"
+        >
+          <a
+            href="/blog"
+            onClick={(e) => handleLinkClick(e, '/blog')}
+            className="text-[#00FF66] font-semibold hover:underline"
+          >
+            Blog
+          </a>
+          {SEO_GUIDE_PAGES.map((guide) => (
+            <React.Fragment key={guide.slug}>
+              <span aria-hidden="true" className="text-zinc-800">•</span>
+              <a
+                href={guide.path}
+                onClick={(e) => handleLinkClick(e, guide.path)}
+                className="hover:text-[#00FF66] transition-colors"
+              >
+                {guide.navLabel}
+              </a>
+            </React.Fragment>
+          ))}
+        </nav>
+
+        <nav
           aria-label="Browse by Phone Brand"
           className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1.5 pb-4 border-b border-zinc-900/80 text-[11px] font-mono-code text-zinc-400"
         >
@@ -170,7 +196,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-zinc-500 font-mono-code">
           <p>
-            © {new Date().getFullYear()} SensiVerse. All rights reserved. Not affiliated with Garena.
+            © {new Date().getFullYear()} SensiVerse. SensiVerse is an independent fan-made gaming utility. It is not affiliated with, endorsed by, or sponsored by Garena.
           </p>
           <div className="flex items-center gap-2">
             <Shield className="w-3.5 h-3.5 text-[#00FF66]" />

@@ -58,6 +58,10 @@ export const EthicalDisclaimer: React.FC = () => {
 
       </div>
 
+      <p className="mt-4 pt-3 border-t border-zinc-800/80 text-[11px] font-mono-code text-zinc-400 text-center">
+        SensiVerse is an independent fan-made gaming utility. It is not affiliated with, endorsed by, or sponsored by Garena.
+      </p>
+
     </div>
   );
 };

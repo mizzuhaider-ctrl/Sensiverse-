@@ -4098,12 +4098,13 @@ assert(
   sitemapContent.startsWith('<?xml version="1.0" encoding="UTF-8"?>') &&
   sitemapContent.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">') &&
   sitemapContent.trimEnd().endsWith('</urlset>') &&
-  sitemapLocMatches.length === 83 &&
+  sitemapLocMatches.length === 97 &&
   sitemapLocMatches.includes(PRODUCTION_CANONICAL_HOME) &&
   sitemapLocMatches.includes(`${PRODUCTION_CANONICAL_ORIGIN}/phones`) &&
+  sitemapLocMatches.includes(`${PRODUCTION_CANONICAL_ORIGIN}/blog`) &&
   expectedLegalSitemapUrls.every((u) => sitemapLocMatches.includes(u)) &&
   !sitemapContent.includes('?game='),
-  'sitemap.xml is valid XML containing homepage + 5 legal + /phones + 26 brand + 50 popular phone URLs (83 total) with zero query URLs'
+  'sitemap.xml is valid XML containing homepage + 5 legal + /phones + 8 guides + /blog + 5 articles + 26 brand + 50 popular phone URLs (97 total) with zero query URLs'
 );
 
 assert(
@@ -5453,6 +5454,118 @@ if (fs.existsSync(distHtmlPath)) {
     !distHome59.includes('data-testid="analytics-consent-banner"') &&
     !distHome59.includes('googletagmanager.com/gtag/js'),
     'Prerendered dist/index.html stays clean of client-only consent banner and blocking GA script'
+  );
+}
+
+console.log('\n[TEST GROUP 60] Complete Free Fire SEO Upgrade: 8 Guides, Blog Hub, 5 Articles, 404.html & Disclaimers');
+
+import {
+  BLOG_ARTICLES,
+  BLOG_HUB_PATH,
+  INDEPENDENT_DISCLAIMER_TEXT,
+  SEO_GUIDE_PAGES,
+} from '../src/data/seoContent';
+
+assert(SEO_GUIDE_PAGES.length === 8, `Contains 8 dedicated SEO landing pages (Got: ${SEO_GUIDE_PAGES.length})`);
+assert(BLOG_ARTICLES.length === 5, `Contains 5 editorial blog articles (Got: ${BLOG_ARTICLES.length})`);
+
+// Zero BGMI mentions, concise titles <= 60 chars, descriptions <= 160 chars, and valid static dates
+const newSeoItems = [...SEO_GUIDE_PAGES, ...BLOG_ARTICLES];
+assert(
+  newSeoItems.every(
+    (item) =>
+      item.title.length <= 60 &&
+      item.description.length <= 160 &&
+      /^\d{4}-\d{2}-\d{2}$/.test(item.publishedDate) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(item.updatedDate) &&
+      !/bgmi/i.test(JSON.stringify(item))
+  ),
+  'All 13 new guide/article entries have concise SEO titles (<=60), descriptions (<=160), valid dates, and zero BGMI mentions'
+);
+
+// Verify all 14 new pages + 404.html prerender cleanly with canonicals, JSON-LD, disclaimer, and valid internal links
+if (fs.existsSync(distHtmlPath)) {
+  const newPathsToCheck = [
+    ...SEO_GUIDE_PAGES.map((g) => ({ path: g.path, file: `${g.slug}.html`, schemaType: '"WebPage"' })),
+    { path: BLOG_HUB_PATH, file: 'blog.html', schemaType: '"WebPage"' },
+    ...BLOG_ARTICLES.map((a) => ({ path: a.path, file: `blog/${a.slug}.html`, schemaType: '"Article"' })),
+  ];
+
+  const validRouteSet = new Set<string>([
+    '/',
+    ...INDEXABLE_LEGAL_PATHS,
+    '/phones',
+    ...BRAND_SLUG_ENTRIES.map((b) => b.path),
+    ...TOP_50_PHONE_ROUTES.map((p) => p.path),
+    ...SEO_GUIDE_PAGES.map((g) => g.path),
+    BLOG_HUB_PATH,
+    ...BLOG_ARTICLES.map((a) => a.path),
+  ]);
+
+  let prerenderPass = 0;
+  let brokenInternalLinks = 0;
+  const uniqueTitles60 = new Set<string>();
+
+  for (const item of newPathsToCheck) {
+    const htmlPath = path.resolve(process.cwd(), 'dist', item.file);
+    if (!fs.existsSync(htmlPath)) continue;
+    const raw = fs.readFileSync(htmlPath, 'utf-8');
+    const titleMatch = raw.match(/<title>([\s\S]*?)<\/title>/i);
+    if (titleMatch) uniqueTitles60.add(titleMatch[1].trim());
+    const hasCanonical = raw.includes(`<link rel="canonical" href="${PRODUCTION_CANONICAL_ORIGIN}${item.path}" />`);
+    const hasBreadcrumb = raw.includes('data-schema="breadcrumb"') && raw.includes('"@type": "BreadcrumbList"');
+    const hasPageSchema = raw.includes('data-schema="page"') && raw.includes(item.schemaType);
+    const hasDisclaimer = raw.includes(INDEPENDENT_DISCLAIMER_TEXT);
+    const noBgmi = !/\bbgmi\b/i.test(raw.split('<main')[1]?.split('</main>')[0] || '');
+    const noFakeRating = !raw.includes('aggregateRating');
+
+    // Check internal href="/..." links inside <main>
+    const mainSlice = raw.split('<main')[1]?.split('</main>')[0] || '';
+    const hrefMatches = Array.from(mainSlice.matchAll(/href="(\/[^"#?]*)"/g)).map((m) => m[1]);
+    for (const href of hrefMatches) {
+      if (!validRouteSet.has(href)) {
+        brokenInternalLinks++;
+      }
+    }
+
+    if (hasCanonical && hasBreadcrumb && hasPageSchema && hasDisclaimer && noBgmi && noFakeRating) {
+      prerenderPass++;
+    }
+  }
+
+  assert(
+    prerenderPass === 14 && uniqueTitles60.size === 14,
+    `All 14/14 new SEO guide & blog pages prerender with unique titles, self-canonicals, BreadcrumbList, WebPage/Article JSON-LD, disclaimer, and zero fake ratings (${prerenderPass}/14)`
+  );
+  assert(
+    brokenInternalLinks === 0,
+    `Zero broken internal links across all 14 new SEO guide & blog pages (Got: ${brokenInternalLinks})`
+  );
+
+  // Check dist/404.html exists with noindex, follow
+  const dist404Path = path.resolve(process.cwd(), 'dist/404.html');
+  assert(
+    fs.existsSync(dist404Path) &&
+    fs.readFileSync(dist404Path, 'utf-8').includes('content="noindex, follow"') &&
+    fs.readFileSync(dist404Path, 'utf-8').includes('Page Not Found'),
+    'dist/404.html exists, renders branded 404 recovery page, and carries noindex, follow robots tag'
+  );
+
+  // Confirm sitemap includes all 14 new URLs with unique entries
+  const sitemapSet = new Set(sitemapLocMatches);
+  assert(
+    sitemapSet.size === 97 &&
+    newPathsToCheck.every((i) => sitemapSet.has(`${PRODUCTION_CANONICAL_ORIGIN}${i.path}`)),
+    'sitemap.xml has 97 unique canonical URLs including all 14 new guide & blog pages'
+  );
+
+  // Confirm EthicalDisclaimer & Footer include exact independent fan-made Garena disclaimer
+  const ethicalHtml = fs.readFileSync(distHtmlPath, 'utf-8');
+  assert(
+    ethicalHtml.includes(INDEPENDENT_DISCLAIMER_TEXT) &&
+    ethicalHtml.includes('href="/blog"') &&
+    ethicalHtml.includes('href="/free-fire-sensitivity-settings"'),
+    'Homepage includes exact Garena non-affiliation disclaimer and crawlable Footer links to /blog & guides'
   );
 }
 

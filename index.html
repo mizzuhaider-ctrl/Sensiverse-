@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Free Fire &amp; MAX Headshot Sensitivity, DPI | SensiVerse</title>
     <meta name="description" content="Generate 0–200 Free Fire &amp; MAX headshot sensitivity settings (plus Free Fire India), no-DPI or DPI, HUD layout &amp; fire button size for 1,089 phones." />
-    <meta name="keywords" content="free fire sensitivity generator, free fire sensitivity by phone model, free fire headshot sensitivity, sensitivity without dpi, no dpi free fire sensitivity, free fire max settings, hud layout free fire, fire button size, weapon sensitivity comparison, free fire india sensitivity, sensibilidade free fire, sensibilidade sem dpi, subir capa, sensibilidad free fire, dar todo rojo, sensibilidad sin dpi, sensitivitas free fire, settingan headshot ff, sensiverse" />
+    <meta name="keywords" content="free fire sensitivity settings 2026, free fire max headshot sensitivity, free fire one tap headshot settings, free fire dpi settings, free fire sensitivity for all phones, free fire drag headshot settings, free fire low end device sensitivity, free fire aim improvement, free fire india sensitivity, free fire sensitivity calculator, sensibilidade free fire, sensibilidad free fire, sensitivitas free fire, sensiverse" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#030704" />
     <meta name="author" content="SensiVerse" />
@@ -59,6 +59,22 @@
           }
         };
         var brandRegex = /^\/phones\/(?:apple|samsung|xiaomi|redmi|poco|oneplus|realme|vivo|iqoo|oppo|motorola|google-pixel|nothing|cmf|asus-rog|redmagic|black-shark|lenovo-legion|infinix|tecno|sony-xperia|huawei|honor|itel|hmd|fairphone)$/;
+        var seoGuideSet = {
+          '/free-fire-sensitivity-settings': 1,
+          '/free-fire-max-headshot-settings': 1,
+          '/one-tap-headshot-guide': 1,
+          '/dpi-settings-guide': 1,
+          '/device-wise-sensitivity-guide': 1,
+          '/low-end-phone-sensitivity': 1,
+          '/drag-headshot-guide': 1,
+          '/sensitivity-troubleshooting': 1,
+          '/blog': 1,
+          '/blog/free-fire-sensitivity-settings-2026-explained': 1,
+          '/blog/improve-aim-drag-headshot-mechanics': 1,
+          '/blog/choosing-sensitivity-by-phone-brand-refresh-rate': 1,
+          '/blog/free-fire-update-sensitivity-changes-guide': 1,
+          '/blog/dpi-vs-no-dpi-aim-control-education': 1
+        };
         var topPhoneSet = {
           '/phones/apple/iphone-17-pro-max': 1, '/phones/apple/iphone-16-pro-max': 1, '/phones/apple/iphone-15-pro-max': 1, '/phones/apple/iphone-15': 1, '/phones/apple/iphone-14': 1, '/phones/apple/iphone-13': 1,
           '/phones/samsung/samsung-galaxy-s25-ultra': 1, '/phones/samsung/samsung-galaxy-s24-ultra': 1, '/phones/samsung/samsung-galaxy-s24': 1, '/phones/samsung/samsung-galaxy-a55-5g': 1,
@@ -83,8 +99,9 @@
         var isPhonesHub = cleanPath === '/phones';
         var isBrandRoute = brandRegex.test(cleanPath);
         var isTopPhoneRoute = Object.prototype.hasOwnProperty.call(topPhoneSet, cleanPath);
-        var isKnownRoute = cleanPath === '/' || cleanPath === '/index.html' || Boolean(routeMeta) || isPhonesHub || isBrandRoute || isTopPhoneRoute;
-        var canonical = (routeMeta || isPhonesHub || isBrandRoute || isTopPhoneRoute) ? (origin + cleanPath) : (origin + '/');
+        var isSeoGuideRoute = Object.prototype.hasOwnProperty.call(seoGuideSet, cleanPath);
+        var isKnownRoute = cleanPath === '/' || cleanPath === '/index.html' || Boolean(routeMeta) || isPhonesHub || isBrandRoute || isTopPhoneRoute || isSeoGuideRoute;
+        var canonical = (routeMeta || isPhonesHub || isBrandRoute || isTopPhoneRoute || isSeoGuideRoute) ? (origin + cleanPath) : (origin + '/');
         window.__SENSIVERSE_IS_HOMEPAGE__ = (cleanPath === '/' || cleanPath === '/index.html');
         var robotsMeta = document.head.querySelector('meta[name="robots"]');
         var expectedRobots = isKnownRoute

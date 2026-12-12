@@ -45,12 +45,18 @@ import { WEAPON_CATEGORIES } from './data/weapons';
 import { 
   syncDocumentCanonical, 
   normalizeRoutePath, 
+  isKnownAppRoute,
   parseAppRoute, 
   getRouteSeoMetadata,
   AppRoutePath, 
   LegalRoutePath,
   LEGAL_ROUTES_SEO
 } from './utils/seo';
+import {
+  BLOG_HUB_PATH,
+  findBlogArticleByPath,
+  findSeoGuideByPath,
+} from './data/seoContent';
 import {
   ANALYTICS_CONSENT_EVENT,
   AnalyticsConsentStatus,
@@ -81,6 +87,18 @@ import type { ApprovedIndonesianProfile } from './data/indonesiaSensiProfiles';
 
 const PhoneCatalogPages = lazy(() =>
   import('./components/PhoneCatalogPages').then((m) => ({ default: m.PhoneCatalogPages }))
+);
+const SeoGuidePages = lazy(() =>
+  import('./components/SeoGuidePages').then((m) => ({ default: m.SeoGuidePages }))
+);
+const BlogHubPage = lazy(() =>
+  import('./components/BlogPages').then((m) => ({ default: m.BlogHubPage }))
+);
+const BlogArticlePage = lazy(() =>
+  import('./components/BlogPages').then((m) => ({ default: m.BlogArticlePage }))
+);
+const NotFoundPage = lazy(() =>
+  import('./components/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
 );
 const ImproveSensiModal = lazy(() =>
   import('./components/ImproveSensiModal').then((m) => ({ default: m.ImproveSensiModal }))
@@ -144,6 +162,9 @@ export default function App() {
   // UI state
   const [currentRoute, setCurrentRoute] = useState<AppRoutePath>(() =>
     typeof window !== 'undefined' ? normalizeRoutePath(window.location.pathname) : '/'
+  );
+  const [isNotFoundRoute, setIsNotFoundRoute] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? !isKnownAppRoute(window.location.pathname) : false
   );
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [isImproveModalOpen, setIsImproveModalOpen] = useState(false);
@@ -295,6 +316,7 @@ export default function App() {
 
     const handlePopState = () => {
       const nextRoute = normalizeRoutePath(window.location.pathname);
+      setIsNotFoundRoute(!isKnownAppRoute(window.location.pathname));
       setCurrentRoute(nextRoute);
       syncDocumentCanonical(window.location.pathname, window.location.search);
     };
@@ -347,6 +369,7 @@ export default function App() {
       }
       syncDocumentCanonical(normalized, normalized === '/' ? window.location.search : '');
     }
+    setIsNotFoundRoute(!isKnownAppRoute(path));
     setCurrentRoute(normalized);
 
     if (typeof window !== 'undefined') {
@@ -1150,9 +1173,49 @@ export default function App() {
       />
 
       <main className="flex-1 w-full max-w-full overflow-x-hidden">
-        {currentRoute !== '/' ? (
+        {isNotFoundRoute ? (
+          <Suspense
+            fallback={
+              <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-16 text-center text-xs font-mono-code text-zinc-400">
+                Loading page...
+              </div>
+            }
+          >
+            <NotFoundPage onNavigate={navigateTo} />
+          </Suspense>
+        ) : currentRoute !== '/' ? (
           currentRoute in LEGAL_ROUTES_SEO ? (
             <LegalPages route={currentRoute as LegalRoutePath} onNavigate={navigateTo} />
+          ) : findSeoGuideByPath(currentRoute) ? (
+            <Suspense
+              fallback={
+                <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-12 text-center text-xs font-mono-code text-zinc-400">
+                  Loading guide...
+                </div>
+              }
+            >
+              <SeoGuidePages guide={findSeoGuideByPath(currentRoute)!} onNavigate={navigateTo} />
+            </Suspense>
+          ) : currentRoute === BLOG_HUB_PATH ? (
+            <Suspense
+              fallback={
+                <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-12 text-center text-xs font-mono-code text-zinc-400">
+                  Loading blog...
+                </div>
+              }
+            >
+              <BlogHubPage onNavigate={navigateTo} />
+            </Suspense>
+          ) : findBlogArticleByPath(currentRoute) ? (
+            <Suspense
+              fallback={
+                <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-12 text-center text-xs font-mono-code text-zinc-400">
+                  Loading article...
+                </div>
+              }
+            >
+              <BlogArticlePage article={findBlogArticleByPath(currentRoute)!} onNavigate={navigateTo} />
+            </Suspense>
           ) : (
             <Suspense
               fallback={
